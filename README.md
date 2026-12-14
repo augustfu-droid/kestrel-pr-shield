@@ -1,5 +1,6 @@
 # Kestrel PR Shield — Zero-Echo AI Code, MCP & Secret Security Gate
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-v1.0.0-blue?logo=github)](https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](#)
 [![Zero-Echo Privacy](https://img.shields.io/badge/privacy-Zero--Echo-blue)](https://kestreldevtools.site/pr-shield.html)
 [![License: MIT](https://img.shields.io/badge/license-MIT-slate)](./LICENSE)
@@ -12,7 +13,7 @@ Built with **0 runtime dependencies** and a strict **Zero-Echo Privacy Invariant
 
 ## 1. Quickstart (GitHub Action — 3 Lines, Free & Open Source)
 
-Add `.github/workflows/kestrel-pr-shield.yml` to any repository:
+Install directly from **[GitHub Marketplace: Kestrel PR Shield — AI Code, MCP & Secret Scanner](https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner)** or add `.github/workflows/kestrel-pr-shield.yml` to any repository:
 
 ```yaml
 name: Kestrel PR Shield
@@ -52,6 +53,7 @@ Don't want to copy workflow YAML into 50 repositories? Install the managed **Kes
 - **Pro (`$19/mo`)**: Unlimited private repos + AI/MCP Supply-Chain & GitHub Actions rules + merge-blocking `failure` Check Runs.
 - **Team / Org (`$49/mo`)**: Unlimited organization repos + SHA-256 SOC 2 compliance audit digest on every PR.
 
+- **GitHub Marketplace Listing**: [https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner](https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner)
 - **Live Sandbox & Documentation**: [https://kestreldevtools.site/pr-shield.html](https://kestreldevtools.site/pr-shield.html)
 - **Privacy Policy**: [https://kestreldevtools.site/privacy.html](https://kestreldevtools.site/privacy.html)
 - **Terms of Use**: [https://kestreldevtools.site/terms.html](https://kestreldevtools.site/terms.html)
