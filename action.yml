@@ -1,0 +1,38 @@
+name: 'Kestrel PR Shield — AI Code, MCP & Secret Scanner'
+description: 'Zero-Echo PR security gate for secrets, PII, hidden Unicode prompt injection, MCP supply chain, and GitHub Actions.'
+author: 'Kestrel DevTools'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  github-token:
+    description: 'GitHub token used to fetch PR files and optionally post a Zero-Echo PR comment'
+    required: false
+    default: ${{ github.token }}
+  fail-on:
+    description: 'Minimum severity that fails the workflow: critical | high | medium | none'
+    required: false
+    default: 'critical'
+  supply-chain:
+    description: 'Enable AI Unicode prompt-injection, MCP supply-chain, and GitHub Actions rules (true/false)'
+    required: false
+    default: 'true'
+  post-comment:
+    description: 'Upsert a Zero-Echo summary comment on the Pull Request (true/false)'
+    required: false
+    default: 'true'
+
+outputs:
+  score:
+    description: 'Security score from 0 to 100'
+  status:
+    description: 'CLEAN | WARN | CRITICAL'
+  finding-count:
+    description: 'Total number of findings detected'
+  audit-digest:
+    description: '24-char SHA-256 Zero-Echo compliance digest'
+
+runs:
+  using: 'node20'
+  main: 'src/action-entry.mjs'

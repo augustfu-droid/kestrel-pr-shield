@@ -1,0 +1,14 @@
+{
+  "name": "kestrel-pr-shield",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-Echo GitHub PR security gate for secrets, PII, hidden Unicode prompt injection, MCP supply chain, and GitHub Actions — Cloudflare Worker GitHub App + zero-dependency GitHub Action.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "npx --yes wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,17 @@
+name = "kestrel-pr-shield"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+SERVICE_NAME = "kestrel-pr-shield"
+FREE_PRIVATE_SCANS_PER_MONTH = "50"
+DOCS_URL = "https://kestreldevtools.site/pr-shield.html"
+
+[[kv_namespaces]]
+binding = "PR_SHIELD_PLANS"
+id = "e981d7bb1cc6460b8f797357b79a632e"
+
+# Set GitHub App secrets once registered on GitHub:
+# npx --yes wrangler secret put GITHUB_APP_ID
+# npx --yes wrangler secret put GITHUB_WEBHOOK_SECRET
+# Get-Content -Raw "<private-key.pem>" | npx --yes wrangler secret put GITHUB_PRIVATE_KEY_PEM
