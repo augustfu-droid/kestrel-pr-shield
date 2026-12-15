@@ -22,6 +22,10 @@ inputs:
     description: 'Upsert a Zero-Echo summary comment on the Pull Request (true/false)'
     required: false
     default: 'true'
+  sarif-file:
+    description: 'Optional workspace-relative path to write a Zero-Echo SARIF 2.1.0 report (e.g. kestrel-pr-shield.sarif)'
+    required: false
+    default: ''
 
 outputs:
   score:
@@ -32,6 +36,8 @@ outputs:
     description: 'Total number of findings detected'
   audit-digest:
     description: '24-char SHA-256 Zero-Echo compliance digest'
+  sarif-file:
+    description: 'Workspace-relative path where the SARIF 2.1.0 report was written, if configured'
 
 runs:
   using: 'node20'

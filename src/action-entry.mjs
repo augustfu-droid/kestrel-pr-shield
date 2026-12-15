@@ -4,18 +4,33 @@
  * Uses the exact same Zero-Echo scanner engine as the Cloudflare Worker GitHub App.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   COMMENT_MARKER,
   formatPrCommentMarkdown,
+  formatSarifReport,
   scanDiffFiles,
 } from './scanner.mjs';
 
 const SEVERITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 
 function readInput(name, fallback = '') {
-  const key = `INPUT_${name.toUpperCase()}`;
-  return (process.env[key] ?? fallback).trim();
+  const upper = String(name || '').toUpperCase();
+  const hyphenKey = `INPUT_${upper}`;
+  const underscoreKey = `INPUT_${upper.replace(/-/g, '_')}`;
+  const val = process.env[hyphenKey] ?? process.env[underscoreKey] ?? fallback;
+  return String(val).trim();
+}
+
+function resolveWorkspaceSarifPath(sarifInput, cwd = process.cwd()) {
+  const base = path.resolve(cwd);
+  const resolved = path.resolve(base, sarifInput);
+  const rel = path.relative(base, resolved);
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+    throw new Error(`Invalid sarif-file path outside workspace: ${sarifInput}`);
+  }
+  return { resolved, rel };
 }
 
 function escapeAnnotation(msg) {
@@ -115,6 +130,7 @@ async function main() {
   const failOn = readInput('fail-on', 'critical').toLowerCase();
   const includeSupplyChain = readInput('supply-chain', 'true').toLowerCase() !== 'false';
   const postComment = readInput('post-comment', 'true').toLowerCase() !== 'false';
+  const sarifFile = readInput('sarif-file', '');
 
   const repoFull = process.env.GITHUB_REPOSITORY || '';
   let prNumber = null;
@@ -142,6 +158,18 @@ async function main() {
     auditDigest: scan.auditDigest,
   });
 
+  let writtenSarifPath = '';
+  if (sarifFile) {
+    const { resolved, rel } = resolveWorkspaceSarifPath(sarifFile, process.cwd());
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    const sarif = formatSarifReport({
+      findings: scan.findings,
+      auditDigest: scan.auditDigest,
+    });
+    fs.writeFileSync(resolved, `${JSON.stringify(sarif, null, 2)}\n`, 'utf8');
+    writtenSarifPath = rel.replace(/\\/g, '/');
+  }
+
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n`, 'utf8');
   }
@@ -152,6 +180,7 @@ async function main() {
       `status=${scan.status}`,
       `finding-count=${scan.findingCount}`,
       `audit-digest=${scan.auditDigest}`,
+      `sarif-file=${writtenSarifPath}`,
     ].join('\n');
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `${out}\n`, 'utf8');
   }

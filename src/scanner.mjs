@@ -495,12 +495,17 @@ export function formatPrCommentMarkdown({
   docsUrl = 'https://kestreldevtools.site/pr-shield.html',
 }) {
   const { score, status } = calculateRiskScore(findings);
+  const actionUpgradeFooter =
+    planTier === 'action'
+      ? `\n> **Managed GitHub App**: [Upgrade to Kestrel PR Shield App](${docsUrl}) (\`$19/mo Pro · $49/mo Team org-wide\` — zero workflow YAML across all repos).`
+      : '';
+
   if (findings.length === 0) {
     return `${COMMENT_MARKER}
 ### Kestrel PR Shield — Security Gate Passed (\`100/100 CLEAN\`)
 
 All previously flagged issues are resolved. Zero raw secrets or PII were logged.
-- **Plan**: \`${planTier.toUpperCase()}\` | **Audit Digest**: \`${auditDigest}\` | [Docs](${docsUrl})`;
+- **Plan**: \`${planTier.toUpperCase()}\` | **Audit Digest**: \`${auditDigest}\` | [Docs](${docsUrl})${actionUpgradeFooter}`;
   }
 
   const rows = findings
@@ -520,5 +525,130 @@ Detected **${findings.length}** security/compliance finding(s) in added PR lines
 | :--- | :--- | :--- | :--- | :--- |
 ${rows}
 
-> **Plan**: \`${planTier.toUpperCase()}\` | **SHA-256 Audit Digest**: \`${auditDigest}\` | [Remediation Docs & Pro Upgrade](${docsUrl})`;
+> **Plan**: \`${planTier.toUpperCase()}\` | **SHA-256 Audit Digest**: \`${auditDigest}\` | [Remediation Docs & Pro Upgrade](${docsUrl})${actionUpgradeFooter}`;
+}
+
+function mapSeverityToSarifLevel(severity) {
+  const upper = String(severity || '').toUpperCase();
+  if (upper === 'CRITICAL' || upper === 'HIGH') return 'error';
+  if (upper === 'MEDIUM') return 'warning';
+  return 'note';
+}
+
+function mapSeverityToSecurityScore(severity) {
+  const upper = String(severity || '').toUpperCase();
+  if (upper === 'CRITICAL') return '9.5';
+  if (upper === 'HIGH') return '7.5';
+  if (upper === 'MEDIUM') return '5.0';
+  return '3.0';
+}
+
+export function formatSarifReport({
+  findings = [],
+  auditDigest = '',
+  docsUrl = 'https://kestreldevtools.site/pr-shield.html',
+  toolVersion = '1.0.0',
+} = {}) {
+  const rules = [];
+  const ruleIndexMap = new Map();
+
+  const registerRule = (rule) => {
+    const id = String(rule.id || rule.ruleId || 'KESTREL_UNKNOWN');
+    if (ruleIndexMap.has(id)) return ruleIndexMap.get(id);
+    const severity = String(rule.severity || 'MEDIUM').toUpperCase();
+    const label = String(rule.label || id);
+    const remediation = String(rule.remediation || 'Review and remediate finding before merging.');
+    const category = String(rule.category || 'SECURITY');
+    const idx = rules.length;
+    ruleIndexMap.set(id, idx);
+    rules.push({
+      id,
+      name: id,
+      shortDescription: { text: label },
+      fullDescription: { text: remediation },
+      helpUri: docsUrl,
+      help: { text: remediation, markdown: remediation },
+      defaultConfiguration: {
+        level: mapSeverityToSarifLevel(severity),
+      },
+      properties: {
+        tags: ['security', 'zero-echo', category],
+        precision: 'high',
+        'security-severity': mapSeverityToSecurityScore(severity),
+      },
+    });
+    return idx;
+  };
+
+  for (const r of [...DLP_RULES, ...SUPPLY_CHAIN_RULES]) {
+    registerRule(r);
+  }
+
+  const results = (Array.isArray(findings) ? findings : []).map((f) => {
+    const ruleId = String(f?.ruleId || 'KESTREL_UNKNOWN');
+    const ruleIndex = registerRule({
+      id: ruleId,
+      severity: f?.severity,
+      label: f?.label,
+      remediation: f?.remediation,
+      category: f?.category,
+    });
+    const severity = String(f?.severity || 'MEDIUM').toUpperCase();
+    const maskedPreview = String(f?.maskedPreview || '***');
+    const fingerprint = String(f?.fingerprint || '');
+    const remediation = String(f?.remediation || 'Review and remediate finding before merging.');
+    const startLine = Math.max(1, Number(f?.line) || 1);
+    const rawPath = String(f?.path || 'unknown').replace(/\\/g, '/').replace(/^\.\//, '');
+    const uri = rawPath || 'unknown';
+
+    return {
+      ruleId,
+      ruleIndex,
+      level: mapSeverityToSarifLevel(severity),
+      message: {
+        text: `[${severity}] ${ruleId}: Zero-Echo detection (masked: ${maskedPreview} | fp:${fingerprint}). ${remediation}`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: {
+              uri,
+              uriBaseId: '%SRCROOT%',
+            },
+            region: {
+              startLine,
+            },
+          },
+        },
+      ],
+      partialFingerprints: {
+        'kestrel/v1': fingerprint,
+      },
+      fingerprints: {
+        'kestrel/v1': fingerprint,
+      },
+    };
+  });
+
+  return {
+    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'Kestrel PR Shield',
+            version: toolVersion,
+            informationUri: docsUrl,
+            rules,
+          },
+        },
+        results,
+        properties: {
+          auditDigest: String(auditDigest || ''),
+          zeroEcho: true,
+        },
+      },
+    ],
+  };
 }

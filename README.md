@@ -32,6 +32,45 @@ jobs:
           fail-on: critical
 ```
 
+### SARIF 2.1.0 Export & GitHub Code Scanning (Security Tab)
+
+Emit a Zero-Echo **SARIF 2.1.0** report (`sarif-file`, introduced in staged `v1.0.1`; `v1.0.0` is the current GitHub Marketplace release) and upload it to GitHub Code Scanning (`if: always()` ensures alerts still appear even when `fail-on` blocks the PR):
+
+```yaml
+name: Kestrel PR Shield (SARIF)
+on: [pull_request]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  security-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: augustfu-droid/kestrel-pr-shield@v1.0.1
+        id: shield
+        with:
+          fail-on: critical
+          sarif-file: reports/kestrel-pr-shield.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && steps.shield.outputs.sarif-file != ''
+        with:
+          sarif_file: ${{ steps.shield.outputs.sarif-file }}
+```
+
+### Action Inputs & Outputs
+
+| Input / Output | Default | Description |
+| :--- | :--- | :--- |
+| `fail-on` (input) | `critical` | Minimum severity to fail workflow: `critical \| high \| medium \| none` |
+| `supply-chain` (input) | `true` | Enable AI Unicode, MCP supply-chain, and GitHub Actions rules (`true \| false`) |
+| `post-comment` (input) | `true` | Upsert a Zero-Echo summary comment on the Pull Request (`true \| false`) |
+| `sarif-file` (input) | `''` | Workspace-relative path for BOM-free Zero-Echo SARIF 2.1.0 output |
+| `score` / `status` / `finding-count` / `audit-digest` / `sarif-file` (outputs) | — | Security score (`0–100`), status, finding count, 24-char SHA-256 digest, and written SARIF path |
+
 ---
 
 ## 2. What It Catches (Added PR Lines Only — Zero Legacy Noise)
@@ -52,6 +91,7 @@ Don't want to copy workflow YAML into 50 repositories? Install the managed **Kes
 - **Free (`$0/mo`)**: Unlimited public repos + up to 50 private PR scans/month (Secrets & PII DLP).
 - **Pro (`$19/mo`)**: Unlimited private repos + AI/MCP Supply-Chain & GitHub Actions rules + merge-blocking `failure` Check Runs.
 - **Team / Org (`$49/mo`)**: Unlimited organization repos + SHA-256 SOC 2 compliance audit digest on every PR.
+- **One-Click Manifest Staging (Self-Host / Org Setup)**: Pre-configured GitHub App manifest served at [`https://kestrel-pr-shield.kestrel-devtools.workers.dev/app-manifest.json`](https://kestrel-pr-shield.kestrel-devtools.workers.dev/app-manifest.json).
 
 - **GitHub Marketplace Listing**: [https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner](https://github.com/marketplace/actions/kestrel-pr-shield-ai-code-mcp-secret-scanner)
 - **Live Sandbox & Documentation**: [https://kestreldevtools.site/pr-shield.html](https://kestreldevtools.site/pr-shield.html)

@@ -1,7 +1,7 @@
 # GitHub Marketplace Launch Kit — `Kestrel PR Shield`
 
 > **Zero-Server Edge Backend**: `https://kestrel-pr-shield.kestrel-devtools.workers.dev` (Cloudflare Workers + KV `PR_SHIELD_PLANS`, `$0/mo` free tier)  
-> **Public Repository & GitHub Action**: `https://github.com/augustfu-droid/kestrel-pr-shield` (`v1.0.0`)  
+> **Public Repository & GitHub Action**: `https://github.com/augustfu-droid/kestrel-pr-shield` (`v1.0.0` live on Marketplace; `v1.0.1` staged for SARIF 2.1.0)  
 > **Live Docs & Interactive Zero-Echo Tester**: `https://kestreldevtools.site/pr-shield.html`
 
 ---
@@ -11,6 +11,20 @@
 2. Check **"Publish this Action to the GitHub Marketplace"**.
 3. Pick Primary Category: **`Security`**, Secondary Category: **`Code quality`**.
 4. Click **Update release** — `Kestrel PR Shield` goes live on GitHub Marketplace immediately!
+
+### Enterprise SARIF 2.1.0 Code Scanning Snippet (Staged `v1.0.1` Release Highlight)
+Include this snippet in the `v1.0.1` release notes / Marketplace overview once `v1.0.1` is tagged & published so enterprise security teams can pipe Zero-Echo alerts directly into the GitHub **Security -> Code scanning** tab:
+```yaml
+- uses: augustfu-droid/kestrel-pr-shield@v1.0.1
+  id: shield
+  with:
+    fail-on: critical
+    sarif-file: reports/kestrel-pr-shield.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: always() && steps.shield.outputs.sarif-file != ''
+  with:
+    sarif_file: ${{ steps.shield.outputs.sarif-file }}
+```
 
 ---
 
@@ -23,8 +37,9 @@ GitHub Marketplace requires paid apps to be owned by a **Verified Organization**
 3. In Org **Settings -> Authentication security**, enable **Require two-factor authentication for everyone in the organization**.
 4. Request **Verified Publisher** status in Org **Settings -> Marketplace**.
 
-### Step 2: Register the GitHub App (Pre-Configured Endpoints)
-Under `kestrel-devtools` -> **Settings -> Developer settings -> GitHub Apps -> New GitHub App**:
+### Step 2: Register the GitHub App (One-Click `/app-manifest.json` or Manual Pre-Configured Endpoints)
+- **One-Click Manifest Staging**: Fetch `https://kestrel-pr-shield.kestrel-devtools.workers.dev/app-manifest.json` (served live by `src/worker.js`) to pre-fill the GitHub App manifest form (`name`, `url`, `hook_attributes.url`, `redirect_url`, `setup_url`, `default_permissions`, `default_events`) under your `kestrel-devtools` organization, or register manually below:
+- Under `kestrel-devtools` -> **Settings -> Developer settings -> GitHub Apps -> New GitHub App**:
 - **GitHub App name**: `Kestrel PR Shield`
 - **Homepage URL**: `https://kestreldevtools.site/pr-shield.html`
 - **Setup URL**: `https://kestreldevtools.site/pr-shield.html#setup`
