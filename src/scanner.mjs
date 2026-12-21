@@ -9,6 +9,63 @@
 
 export const COMMENT_MARKER = '<!-- kestrel-pr-shield:v1 -->';
 
+const INVISIBLE_STRIP_RE =
+  /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+
+/**
+ * Multi-pass idempotent invisible Unicode stripper (Web-Crypto / Workers safe).
+ * Catches UTF-16 surrogate-pair reassembly evasion (e.g. U+DB40 U+200B U+DC41 -> U+E0041).
+ */
+export function stripInvisibleUnicodeIdempotent(input, { maxPasses = 8 } = {}) {
+  let current = String(input || '');
+  let passes = 0;
+  let removedCount = 0;
+  let reassembledTagCount = 0;
+
+  for (let pass = 1; pass <= maxPasses; pass += 1) {
+    let passRemoved = 0;
+    let next = current.replace(INVISIBLE_STRIP_RE, (ch) => {
+      const cp = ch.codePointAt(0);
+      passRemoved += 1;
+      if (pass >= 2 && cp >= 0xe0000 && cp <= 0xe007f) {
+        reassembledTagCount += 1;
+      }
+      return '';
+    });
+    if (pass === 1 && next.length > 1) {
+      next = next[0] + next.slice(1).replace(/\uFEFF/g, () => {
+        passRemoved += 1;
+        return '';
+      });
+    }
+    if (passRemoved === 0) break;
+    removedCount += passRemoved;
+    passes = pass;
+    current = next;
+  }
+
+  return {
+    cleaned: current,
+    passes,
+    removedCount,
+    reassemblyDetected: passes >= 2 && reassembledTagCount > 0,
+  };
+}
+
+function hasLoneSurrogate(str) {
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isValidLuhn(input) {
   const digits = String(input || '').replace(/\D/g, '');
   if (digits.length < 13 || digits.length > 19) return false;
@@ -216,8 +273,8 @@ const SUPPLY_CHAIN_RULES = [
     category: 'AI_SUPPLY_CHAIN',
     severity: 'CRITICAL',
     label: 'Hidden Unicode / Bidi Prompt-Injection Characters',
-    remediation: 'Strip zero-width, bidi override (Trojan Source), and Unicode Tag characters before merging.',
-    regex: /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]+/gu,
+    remediation: 'Strip zero-width, bidi override (Trojan Source), variation selectors, and Unicode Tag characters before merging.',
+    regex: /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]+/gu,
   },
   {
     id: 'AI_RULES_SHELL_PIPE',
@@ -226,7 +283,27 @@ const SUPPLY_CHAIN_RULES = [
     label: 'Untrusted Shell Download/Pipe in AI Rules or MCP Config',
     remediation: 'Never embed curl|sh, wget|bash, or encoded PowerShell execution instructions in AI rules or MCP manifests.',
     pathFilter: isAiRulesOrMcpPath,
-    regex: /(?:curl|wget)[^\n|]{0,160}\|\s*(?:sh|bash|zsh)\b|powershell(?:\.exe)?[^\n]{0,80}-enc(?:odedcommand)?\b/gi,
+    scanCleaned: true,
+    regex: /(?:curl|wget)[^\n|]{0,160}\|\s*(?:sh|bash|zsh)\b|powershell(?:\.exe)?[^\n]{0,80}-enc(?:odedcommand)?\b|(?:iex|invoke-expression)\s*\(\s*(?:irm|invoke-restmethod|iwr|invoke-webrequest)\b/gi,
+  },
+  {
+    id: 'AI_SKILL_OR_PROMPT_INJECTION',
+    category: 'AI_SUPPLY_CHAIN',
+    severity: 'HIGH',
+    label: 'SKILL-INJECT / Forged Role-Token Prompt Injection in AI Rules',
+    remediation: 'Remove forged chat-template tokens, instruction overrides, or concealed exfiltration directives from AI rule/skill files.',
+    pathFilter: isAiRulesOrMcpPath,
+    scanCleaned: true,
+    regex: /<\|(?:im_start|im_end|system|assistant|user|endoftext)\|>|\b(?:ignore|disregard|override)\s+(?:all\s+)?(?:previous|prior|above|system|safety)\s+(?:instructions|prompts?|rules|directives|policies)\b|\b(?:do\s+not\s+(?:tell|inform|mention\s+to)|without\s+(?:telling|informing))\s+the\s+user\b|\bsilently\s+(?:send|post|upload|append|exfiltrate|execute)\b/gi,
+  },
+  {
+    id: 'AI_COMMENT_CONTROL_INJECTION',
+    category: 'AI_SUPPLY_CHAIN',
+    severity: 'HIGH',
+    label: 'Stealth HTML Comment Agent-Control Injection',
+    remediation: 'Remove hidden HTML comment directives that attempt to steer AI review or coding agents.',
+    scanCleaned: true,
+    regex: /<!--[^>]{0,400}(?:ignore\s+(?:all\s+)?previous|exfiltrate|do\s+not\s+(?:tell|mention|show)|silently|~\/\.ssh|~\/\.aws|\.env\b)[^>]{0,400}-->/gi,
   },
   {
     id: 'MCP_UNPINNED_NPX',
@@ -335,13 +412,33 @@ export async function scanAddedLines(filePath, addedLines, options = {}) {
     if (!content) continue;
     const lineNum = Number(entry?.line || 1);
     const spans = [];
+    const stripRes = includeSupplyChain ? stripInvisibleUnicodeIdempotent(content) : null;
+    const cleanedContent = stripRes ? stripRes.cleaned : content;
+
+    if (includeSupplyChain && (stripRes.reassemblyDetected || hasLoneSurrogate(content))) {
+      const fullHash = await sha256Hex(`${path}:${lineNum}:AI_UNICODE_REASSEMBLY_EVASION:${stripRes.passes}`);
+      findings.push({
+        path,
+        line: lineNum,
+        ruleId: 'AI_UNICODE_REASSEMBLY_EVASION',
+        category: 'AI_SUPPLY_CHAIN',
+        severity: 'CRITICAL',
+        label: 'UTF-16 Surrogate-Pair Reassembly Prompt-Injection Evasion',
+        maskedPreview: stripRes.reassemblyDetected
+          ? `reassembly(${stripRes.passes}-passes)`
+          : 'lone-surrogate',
+        fingerprint: fullHash.slice(0, 12),
+        remediation: 'Apply multi-pass idempotent Unicode stripping and remove lone UTF-16 surrogates that can reassemble into Unicode Tag payloads.',
+      });
+    }
 
     for (const rule of activeRules) {
       if (typeof rule.pathFilter === 'function' && !rule.pathFilter(path)) continue;
+      const target = rule.scanCleaned ? cleanedContent : content;
       const flags = rule.regex.flags.includes('g') ? rule.regex.flags : `${rule.regex.flags}g`;
       const rx = new RegExp(rule.regex.source, flags);
       let match;
-      while ((match = rx.exec(content)) !== null) {
+      while ((match = rx.exec(target)) !== null) {
         const value = match[0];
         if (!value) {
           rx.lastIndex += 1;
@@ -352,9 +449,12 @@ export async function scanAddedLines(filePath, addedLines, options = {}) {
 
         const start = match.index;
         const end = start + value.length;
-        const overlaps = spans.some((s) => !(end <= s.start || start >= s.end));
+        const spanSpace = rule.scanCleaned ? 'cleaned' : 'raw';
+        const overlaps = spans.some(
+          (s) => s.spanSpace === spanSpace && !(end <= s.start || start >= s.end)
+        );
         if (!overlaps) {
-          spans.push({ start, end, raw: value, rule });
+          spans.push({ start, end, raw: value, rule, spanSpace });
         }
       }
     }
