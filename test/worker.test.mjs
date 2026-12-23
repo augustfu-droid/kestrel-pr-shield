@@ -202,4 +202,34 @@ test('POST /webhook enforces HMAC-SHA256, handles marketplace_purchase KV plans,
   );
   assert.equal(cancelRes.status, 200);
   assert.equal(JSON.parse(await kv.get('plan:account:4242')).planTier, 'free');
+
+  // 5. Dedicated GITHUB_MARKETPLACE_WEBHOOK_SECRET verifies marketplace_purchase & ping independently
+  const mktSecret = 'marketplace-only-secret';
+  const mktEnv = { ...env, GITHUB_MARKETPLACE_WEBHOOK_SECRET: mktSecret };
+  const mktPingRes = await handleRequest(
+    new Request('https://example.workers.dev/webhook', {
+      method: 'POST',
+      headers: {
+        'X-GitHub-Event': 'ping',
+        'X-Hub-Signature-256': signBody('{"zen":"ok"}', mktSecret),
+      },
+      body: '{"zen":"ok"}',
+    }),
+    mktEnv
+  );
+  assert.equal(mktPingRes.status, 200);
+
+  // Pull request events must NOT accept marketplace-only secret
+  const prWrongSecretRes = await handleRequest(
+    new Request('https://example.workers.dev/webhook', {
+      method: 'POST',
+      headers: {
+        'X-GitHub-Event': 'pull_request',
+        'X-Hub-Signature-256': signBody(prBody, mktSecret),
+      },
+      body: prBody,
+    }),
+    mktEnv
+  );
+  assert.equal(prWrongSecretRes.status, 401);
 });

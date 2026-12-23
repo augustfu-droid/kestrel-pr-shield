@@ -244,6 +244,7 @@ export async function handleRequest(request, env = {}, ctx = {}, fetchImpl = fet
         appId: Boolean(env.GITHUB_APP_ID),
         privateKey: Boolean(env.GITHUB_PRIVATE_KEY_PEM),
         webhookSecret: Boolean(env.GITHUB_WEBHOOK_SECRET),
+        marketplaceWebhookSecret: Boolean(env.GITHUB_MARKETPLACE_WEBHOOK_SECRET),
         kv: Boolean(env.PR_SHIELD_PLANS),
       },
     });
@@ -319,13 +320,26 @@ export async function handleRequest(request, env = {}, ctx = {}, fetchImpl = fet
   }
 
   if (method === 'POST' && url.pathname === '/webhook') {
-    if (!env.GITHUB_WEBHOOK_SECRET) {
+    const eventName = String(request.headers.get('X-GitHub-Event') || '').toLowerCase();
+    const isMarketplaceCapable = eventName === 'marketplace_purchase' || eventName === 'ping';
+    const candidateSecrets = [
+      ...(isMarketplaceCapable && env.GITHUB_MARKETPLACE_WEBHOOK_SECRET ? [env.GITHUB_MARKETPLACE_WEBHOOK_SECRET] : []),
+      ...(env.GITHUB_WEBHOOK_SECRET ? [env.GITHUB_WEBHOOK_SECRET] : []),
+    ];
+
+    if (candidateSecrets.length === 0) {
       return jsonResponse({ ok: false, error: 'GITHUB_WEBHOOK_SECRET is not configured.' }, 503);
     }
 
     const signature = request.headers.get('X-Hub-Signature-256');
     const rawBody = await request.text();
-    const valid = await verifyWebhookSignature(rawBody, signature, env.GITHUB_WEBHOOK_SECRET);
+    let valid = false;
+    for (const secret of candidateSecrets) {
+      if (await verifyWebhookSignature(rawBody, signature, secret)) {
+        valid = true;
+        break;
+      }
+    }
     if (!valid) {
       return jsonResponse({ ok: false, error: 'Invalid X-Hub-Signature-256 signature.' }, 401);
     }
@@ -336,8 +350,6 @@ export async function handleRequest(request, env = {}, ctx = {}, fetchImpl = fet
     } catch {
       return jsonResponse({ ok: false, error: 'Invalid webhook JSON.' }, 400);
     }
-
-    const eventName = String(request.headers.get('X-GitHub-Event') || '').toLowerCase();
 
     if (eventName === 'ping') {
       return jsonResponse({ ok: true, event: 'ping', zen: payload?.zen || 'ok' });
