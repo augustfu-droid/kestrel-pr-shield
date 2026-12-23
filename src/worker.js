@@ -37,7 +37,7 @@ function ghHeaders(token) {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'kestrel-pr-shield/1.0.0',
+    'User-Agent': 'kestrel-pr-shield/1.1.0',
     'Content-Type': 'application/json',
   };
 }
@@ -238,7 +238,7 @@ export async function handleRequest(request, env = {}, ctx = {}, fetchImpl = fet
     return jsonResponse({
       ok: true,
       service: env.SERVICE_NAME || 'kestrel-pr-shield',
-      version: '1.0.0',
+      version: '1.1.0',
       zeroEcho: true,
       configured: {
         appId: Boolean(env.GITHUB_APP_ID),
@@ -251,6 +251,28 @@ export async function handleRequest(request, env = {}, ctx = {}, fetchImpl = fet
 
   if (method === 'GET' && url.pathname === '/app-manifest.json') {
     return jsonResponse(buildAppManifest(url.origin));
+  }
+
+  if (method === 'GET' && url.pathname === '/setup-manifest') {
+    const manifestJson = JSON.stringify(buildAppManifest(url.origin));
+    const escapedManifest = manifestJson
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const orgParam = (url.searchParams.get('org') || '').trim();
+    const safeOrg = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(orgParam) ? orgParam : '';
+    const actionUrl = safeOrg
+      ? `https://github.com/organizations/${safeOrg}/settings/apps/new`
+      : 'https://github.com/settings/apps/new';
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Register Kestrel PR Shield GitHub App</title><style>body{font-family:system-ui,sans-serif;background:#0b0f19;color:#f1f5f9;max-width:680px;margin:48px auto;padding:0 20px;line-height:1.6}code{background:#1e293b;padding:2px 6px;border-radius:4px}button{background:#2563eb;color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer}button:hover{background:#1d4ed8}a{color:#38bdf8}.card{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:20px;margin-top:16px}</style></head><body><h1>Register Kestrel PR Shield on GitHub</h1><div class="card"><p>Pre-fills webhook URL (<code>${url.origin}/webhook</code>), 4 minimal permissions, and <code>pull_request</code> subscription via GitHub App Manifest. No secrets are processed by this page.</p><form method="post" action="${actionUrl}"><input type="hidden" name="manifest" value="${escapedManifest}"><button type="submit">Create GitHub App${safeOrg ? ` under @${safeOrg}` : ' (Personal Account)'}</button></form><p style="margin-top:14px;font-size:14px;color:#94a3b8">Tip: pass <code>?org=kestrel-devtools</code> to register under a GitHub Organization.</p></div></body></html>`;
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action https://github.com;",
+      },
+    });
   }
 
   if (method === 'GET' && url.pathname === '/') {

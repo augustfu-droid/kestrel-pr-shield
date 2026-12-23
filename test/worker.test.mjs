@@ -39,6 +39,13 @@ test('GET /health, GET /app-manifest.json, and POST /api/scan-diff enforce Zero-
   const manifest = await manifestRes.json();
   assert.equal(manifest.hook_attributes.url, 'https://example.workers.dev/webhook');
 
+  const setupRes = await handleRequest(new Request('https://example.workers.dev/setup-manifest?org=kestrel-devtools'), env);
+  assert.equal(setupRes.status, 200);
+  const setupHtml = await setupRes.text();
+  assert.match(setupHtml, /https:\/\/github\.com\/organizations\/kestrel-devtools\/settings\/apps\/new/);
+  assert.match(setupHtml, /name="manifest"/);
+  assert.equal(setupHtml.includes('PRIVATE KEY'), false);
+
   const scanRes = await handleRequest(
     new Request('https://example.workers.dev/api/scan-diff', {
       method: 'POST',
